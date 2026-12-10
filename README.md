@@ -2,9 +2,9 @@
 
 **一台能听懂指令、也能被 Agent 驱动的触控终端 —— ESP32-P4 固件。**
 
-🔗 **三件套** · [🔭 总蓝图](https://github.com/Ly-Systems-Lab/Agent-Ops-Architecture) · [🧠 控制面 · WeCom-Bridge](https://github.com/Ly-Systems-Lab/Agent-Ops-WeCom-Bridge) · [🔌 数据面 · Edge-Hub](https://github.com/Ly-Systems-Lab/Agent-Ops-Edge-Hub)
+🔗 **AO 系统** · [🔭 总蓝图](https://github.com/Ly-Systems-Lab/Agent-Ops-Architecture) · [🧠 控制面 · WeCom-Bridge](https://github.com/Ly-Systems-Lab/Agent-Ops-WeCom-Bridge) · [🔌 数据面 · Edge-Hub](https://github.com/Ly-Systems-Lab/Agent-Ops-Edge-Hub)
 
-本仓是基于 **Agent-Ops 架构（三件套）**的 **🖥️ 端侧终端**：一台 10.1 英寸的 ESP32-P4 触控平板。
+本仓是基于 **AO 系统**的 **🖥️ 端侧终端**：一台 10.1 英寸的 ESP32-P4 触控平板。
 
 - **向上**：Hub 把用户敲的指令经 MQTT 交给 Agent，流式回执逐帧显示在屏幕上；
 - **向下**：Agent 也能反向驱动它 —— 打开音乐、打开小智、一键清后台。
