@@ -2,7 +2,7 @@
 
 **一台能听懂指令、也能被 Agent 驱动的触控终端 —— ESP32-P4 固件。**
 
-🔗 **AO 系统** · [🔭 总蓝图](https://github.com/Ly-Systems-Lab/Agent-Ops-Architecture) · [🧠 控制面 · WeCom-Bridge](https://github.com/Ly-Systems-Lab/Agent-Ops-WeCom-Bridge) · [🔌 数据面 · Edge-Hub](https://github.com/Ly-Systems-Lab/Agent-Ops-Edge-Hub)
+🔗 **AO 系统** · [🔭 总蓝图](https://github.com/Ly-Systems-Lab/Agent-Ops-Architecture) · [🧠 控制面 · Nexus](https://github.com/Ly-Systems-Lab/Agent-Ops-Nexus) · [🔌 数据面 · Edge-Hub](https://github.com/Ly-Systems-Lab/Agent-Ops-Edge-Hub)
 
 本仓是基于 **AO 系统**的 **🖥️ 端侧终端**：一台 10.1 英寸的 ESP32-P4 触控平板。
 
