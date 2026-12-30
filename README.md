@@ -33,6 +33,7 @@
 | 🗣️ **小智 AI** | 语音对话（走小智官方云，需要联网） |
 | 💬 **Hub** | **对 Agent 下指令、看流式回执** —— 本仓与 Agent-Ops 的接点 |
 | 🤖 **MQTT 反控** | Agent 可以远程打开音乐 / 打开小智 / 一键清后台 —— 本仓与 Agent-Ops 的接点 |
+| 🔌 **直连 HTTP 控制** | 不经 broker 的设备 HTTP 控制端点（`:8080`，Bearer token）—— 没有 Pi 也能直接控 —— 本仓与 Agent-Ops 的接点 |
 
 WiFi 开机自动连接、断线自愈；网络配置与 broker 参数都存在设备 NVS 里。
 
@@ -158,6 +159,32 @@ Hub 是桌面上那个对话应用。它在屏幕上显示一条对话流，把�
 
 ---
 
+## 直连 HTTP 控制（第二传输）
+
+设备开机常驻一个轻量 HTTP 控制服务（`POST http://<板子 IP>:8080/api/control`）。
+它和 MQTT 反控**共用同一个执行器、同一张指令表**（`music` / `aichat` / `close_all`），
+回执也是同一份 JSON —— 区别只是**不经过 broker**：同局域网的控制器（Agent / 脚本 / curl）
+可以直接对设备说，没有 Pi 也能用。
+
+- **鉴权**：`Authorization: Bearer <token>`。token 在 Hub ⚙ 设置页的 **HTTP Token** 一栏填写
+  （存 NVS `httpctl/token`，**留空保存 = 关闭**；改完立即生效，不用重启）。
+  没设 token 时命令一律 `503`；探活 `GET /api/control/ping` 不需要 token。
+- **例**：
+
+  ```bash
+  curl -s http://<板子 IP>:8080/api/control/ping
+
+  curl -s -X POST http://<板子 IP>:8080/api/control \
+    -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+    -d '{"id":"t1","cmd":"close_all"}'
+  ```
+
+- **契约**（信封、状态码、幂等、已知限制）：
+  [Agent-Ops-Edge-Hub · docs/HTTP-DIRECT-CONTRACT.md](https://github.com/Ly-Systems-Lab/Agent-Ops-Edge-Hub/blob/main/docs/HTTP-DIRECT-CONTRACT.md)。
+- 明文 HTTP，仅限受信任局域网；**不要做端口转发**。
+
+---
+
 ## 目录结构
 
 ```
@@ -169,6 +196,7 @@ components/
   brookesia_app_chat/          Hub（对话 UI + MQTT 传输）
   brookesia_hub_service/       MQTT 服务、证书嵌入、连接参数
   brookesia_hub_commands/      Agent 反控命令
+  brookesia_http_control/      直连 HTTP 控制（第二传输，:8080）
   brookesia_net/               开机自连 WiFi 与自愈
   brookesia_web_console/       网页控制台后端
   brookesia_usb_storage/       USB MSC
@@ -195,6 +223,8 @@ docs/
 - **反控命令本仓只演示三条**（`music` / `aichat` / `close_all`）。这是一套演示用的最小集，
   不是协议限制 ——「打开任意应用 / 点任意按钮 / 调音量」都可以自己做，
   见 [MQTT 契约 §11.5](docs/mqtt-contract.md#115-加自己的命令)。
+- **直连 HTTP 控制是明文 HTTP + 共享 token**，仅限受信任局域网，不要做端口转发；
+  未设 token 时命令一律拒绝（探活除外）。
 
 ---
 

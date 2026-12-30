@@ -13,7 +13,8 @@ idf_component_register(
     # lwip：TCP 探活用的 socket / getaddrinfo
     # brookesia_hub_service：常驻 MQTT 服务（MQTT 已不归 app 管，
     #                         证书嵌入也随它搬到了那个组件）
-    REQUIRES brookesia_core xiaozhi-fonts cjson lvgl nvs_flash lwip brookesia_hub_service
+    # brookesia_http_control：直连 HTTP 控制服务的 token 读写（设置页的 HTTP Token 一栏）
+    REQUIRES brookesia_core xiaozhi-fonts cjson lvgl nvs_flash lwip brookesia_hub_service brookesia_http_control
 )
 
 set_source_files_properties(

@@ -31,6 +31,7 @@
 
 #include "chat_history.hpp"
 #include "esp_brookesia_app_hub.hpp"
+#include "brookesia_http_control.hpp"
 
 using namespace esp_brookesia::systems;
 using namespace esp_brookesia::apps::chat;
@@ -380,6 +381,7 @@ void Hub::_forgetLvObjects(void)
     _cfg_port = nullptr;
     _cfg_user = nullptr;
     _cfg_pass = nullptr;
+    _cfg_http_token = nullptr;
     _cfg_tls = nullptr;
     _cfg_msg = nullptr;
 
@@ -1116,6 +1118,17 @@ void Hub::_openConfig(void)
     lv_textarea_set_text(_cfg_user, _cfg.user.c_str());
     lv_textarea_set_text(_cfg_pass, _cfg.pass.c_str());
 
+    /* ---- 直连 HTTP 控制的共享 token ----
+     * 存在 NVS `httpctl/token`（不在 BrokerConfig 里）；留空保存 = 清除 token（关闭 HTTP 控制）。
+     * 和密码一样用掩码显示，且**任何时候都不进日志**。 */
+    make_field("HTTP Token", "直连控制 token（留空=关闭）", &_cfg_http_token);
+    lv_textarea_set_password_mode(_cfg_http_token, true);
+    lv_textarea_set_password_bullet(_cfg_http_token, "*");
+    {
+        const std::string cur = services::HttpControlService::getInstance().currentToken();
+        lv_textarea_set_text(_cfg_http_token, cur.c_str());
+    }
+
     /* ---------------- 加密开关 ---------------- */
     lv_obj_t *tls_row = lv_obj_create(card);
     lv_obj_remove_style_all(tls_row);
@@ -1211,6 +1224,7 @@ void Hub::_closeConfig(void)
     _cfg_port = nullptr;
     _cfg_user = nullptr;
     _cfg_pass = nullptr;
+    _cfg_http_token = nullptr;
     _cfg_tls = nullptr;
     _cfg_msg = nullptr;
 
@@ -1266,8 +1280,30 @@ void Hub::_saveConfig(void)
         return;
     }
 
+    /* HTTP Token：先校验（只允许可见 ASCII、≤63 字符；空 = 清除），再和 broker 配置一起落盘。
+     * 校验写在写入之前，免得 broker 配置存进去了、token 却报错，状态半新半旧。 */
+    std::string http_token;
+    if (_cfg_http_token != nullptr) {
+        http_token = chat::internal::trim(lv_textarea_get_text(_cfg_http_token));
+    }
+    if (http_token.size() > 63) {
+        _showConfigMsg("HTTP Token 太长（最多 63 个字符）", false);
+        return;
+    }
+    for (unsigned char ch : http_token) {
+        if (ch <= 0x20 || ch >= 0x7f) {
+            _showConfigMsg("HTTP Token 只能含可见 ASCII（不能有空格）", false);
+            return;
+        }
+    }
+
     if (!chat::configSave(cfg)) {
         _showConfigMsg("保存失败（NVS 写不进去）", false);
+        return;
+    }
+
+    if (!services::HttpControlService::getInstance().saveToken(http_token)) {
+        _showConfigMsg("HTTP Token 保存失败（NVS 写不进去？）", false);
         return;
     }
 
@@ -1287,9 +1323,10 @@ void Hub::_saveConfig(void)
         _showConfigMsg("配置已保存，但重建连接排队失败 —— 请重启设备", false);
     }
 
-    /* 密码永远不进日志。 */
-    ESP_UTILS_LOGI("已保存树莓派配置：%s%s（%s）", cfg.summary().c_str(),
-                   cfg.tls ? "（TLS）" : "", scheduled ? "正在重建连接" : "重建连接排队失败");
+    /* 密码与 HTTP Token 永远不进日志。 */
+    ESP_UTILS_LOGI("已保存树莓派配置：%s%s（%s）；HTTP Token %s", cfg.summary().c_str(),
+                   cfg.tls ? "（TLS）" : "", scheduled ? "正在重建连接" : "重建连接排队失败",
+                   http_token.empty() ? "已清空（HTTP 控制关闭）" : "已更新");
 }
 
 void Hub::_startTest(void)

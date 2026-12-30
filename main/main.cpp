@@ -37,6 +37,8 @@
 // ↓ 开机自动联网：常驻 WiFi 服务，不许自启网页控制台
 #include "brookesia_net.hpp"
 #include "brookesia_hub_commands.hpp"
+// ↓ 直连 HTTP 控制（第二传输）：MQTT 之外的入口，端口 8080，与 Web Console 的 80 分开
+#include "brookesia_http_control.hpp"
 #include "Camera.hpp"
 #include "VideoPlayer.hpp"
 #include "esp_brookesia_app_calculator.hpp"
@@ -829,6 +831,15 @@ extern "C" void app_main(void)
      * 之后用户配了地址（保存设置会调 `restart()`）或在设置里开了 WiFi，就能连上。 */
     if (!esp_brookesia::services::HubService::getInstance().start()) {
         ESP_LOGI(ESP_UTILS_LOG_TAG, "HubService: MQTT not started (unconfigured / no certs / wifi off)");
+    }
+
+    /* ===== 直连 HTTP 控制（第二传输，开机常驻）=====
+     * 与 MQTT 并存：同一个执行器（HubCommands）、同一张指令表（music / aichat / close_all）。
+     * 端口 8080（80 是 Web Console 的，它跟 app 开关，不是常驻的）。
+     * token 未配置也能起（命令回 503）—— 配好 token 后 reloadToken() 立即生效，不用重启。
+     * 实测代价：约 8 KB 内部 RAM（stack 6144 / 4 路由 / 4 连接）。 */
+    if (!esp_brookesia::services::HttpControlService::getInstance().start()) {
+        ESP_LOGW(ESP_UTILS_LOG_TAG, "HttpControlService start failed ⇒ 直连 HTTP 控制不可用");
     }
 
     if constexpr (EXAMPLE_SHOW_MEM_INFO) {

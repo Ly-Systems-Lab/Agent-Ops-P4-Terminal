@@ -25,6 +25,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "freertos/FreeRTOS.h"
@@ -59,16 +60,51 @@ public:
      */
     bool begin(systems::base::Context *context);
 
+    /* Pending 的字段宽度（含结尾 NUL）。HTTP 传输校验超长时引用**同一组数**，
+     * 别在两边各写一个 40/16。名字别用 ID_MAX 这类通用词 ——
+     * 某些被间接 include 的头会把它 #define 成宏。 */
+    static constexpr size_t PENDING_ID_MAX = 40;
+    static constexpr size_t PENDING_CMD_MAX = 16;
+    static constexpr size_t PENDING_ARG_MAX = 16;
+
+    /**
+     * 命令完成回调。**在 LVGL 任务里同步调用** —— 只许"填结果 + 发信号"，
+     * 绝不许阻塞、不许再碰 LVGL。
+     * @param error 非空 ⇒ 失败（unknown_cmd / bad_arg / not_installed / event_failed /
+     *              start_failed / no_track / close_failed / busy）
+     * @param closed 只有 close_all 有意义（≥0）
+     */
+    using AckFn = void (*)(void *ctx, bool ok, const char *error, int closed);
+
+    /**
+     * **非 MQTT 传输**（HTTP 直连）用：提交一条命令，完成后由 `on_done` 回调。
+     * 和 MQTT 路径共用同一个队列 / LVGL 任务执行器 / 指令表。
+     *
+     * @return true  = 已入队（一定会调 `on_done`，若执行器活着）
+     *         false = 执行器未就绪 / 队列满（**不会调 `on_done`**）—— 调用方自己回过载
+     * 这条路**不会**向 MQTT 发 ack（免得在总线上冒出一条无主的回执）。
+     */
+    bool submit(const apps::chat::Command &cmd, AckFn on_done, void *ack_ctx);
+
 private:
     /* 跨任务传递的**纯 POD**：不用 std::string，免得在两个任务的堆上互相引用。 */
     struct Pending {
-        char id[40];    /* Pi 给的配对键，原样回给 ack */
-        char cmd[16];   /* "music" / "aichat" */
-        char arg[16];   /* 可选 */
+        char id[PENDING_ID_MAX];    /* 发起方给的配对键，原样回给 ack */
+        char cmd[PENDING_CMD_MAX];  /* "music" / "aichat" / "close_all" */
+        char arg[PENDING_ARG_MAX];  /* 可选 */
+        /* 传输归属（POD，用 `= {}` 初始化为 0/false/nullptr）：
+         *   via_mqtt=true    ⇒ 执行完还要向 MQTT 发 ack（原行为）
+         *   on_done!=nullptr ⇒ 执行完回调调用方（HTTP 直连用），跑在 LVGL 任务 */
+        bool  via_mqtt;
+        AckFn on_done;
+        void *ack_ctx;
     };
 
     HubCommands() = default;
     ~HubCommands() = default;
+
+    /** 把 chat::Command 抄进 POD（超长截断并告警）。MQTT / HTTP 两条入口共用。 */
+    static void _fillPending(const apps::chat::Command &cmd, Pending &pending);
 
     /** esp-mqtt 任务上下文：只入队。
      * 这里写全名 `apps::chat::Command`：`chat` 那个别名定义在

@@ -92,6 +92,21 @@ void HubCommands::_onMqttCommand(const chat::Command &cmd)
     }
 
     Pending pending = {};
+    _fillPending(cmd, pending);
+    pending.via_mqtt = true;   /* 原行为：执行完向 MQTT 发 ack */
+
+    if (xQueueSend(self._queue, &pending, 0) != pdTRUE) {
+        ESP_UTILS_LOGW("命令队列满（%u），丢弃 cmd=%s", static_cast<unsigned>(QUEUE_LEN), pending.cmd);
+        self._ack(pending, false, "busy");
+        return;
+    }
+
+    ESP_UTILS_LOGI("命令入队 cmd=%s arg=%s（等 LVGL 任务执行）",
+                   pending.cmd, pending.arg[0] != '\0' ? pending.arg : "-");
+}
+
+void HubCommands::_fillPending(const apps::chat::Command &cmd, Pending &pending)
+{
     std::snprintf(pending.id, sizeof(pending.id), "%s", cmd.id.c_str());
     std::snprintf(pending.cmd, sizeof(pending.cmd), "%s", cmd.cmd.c_str());
     std::snprintf(pending.arg, sizeof(pending.arg), "%s", cmd.arg.c_str());
@@ -104,15 +119,35 @@ void HubCommands::_onMqttCommand(const chat::Command &cmd)
                        static_cast<unsigned>(cmd.cmd.size()), static_cast<unsigned>(sizeof(pending.cmd)),
                        static_cast<unsigned>(cmd.arg.size()), static_cast<unsigned>(sizeof(pending.arg)));
     }
+}
 
-    if (xQueueSend(self._queue, &pending, 0) != pdTRUE) {
-        ESP_UTILS_LOGW("命令队列满（%u），丢弃 cmd=%s", static_cast<unsigned>(QUEUE_LEN), pending.cmd);
-        self._ack(pending, false, "busy");
-        return;
+/* 非 MQTT 传输（HTTP 直连）的入口。
+ * 和 `_onMqttCommand` 只差两点：① 完成走 `on_done` 回调而不是 MQTT ack；
+ * ② 队列满时**不**在这里回什么，直接返回 false 让调用方自己答 busy。 */
+bool HubCommands::submit(const apps::chat::Command &cmd, AckFn on_done, void *ack_ctx)
+{
+    HubCommands &self = getInstance();
+
+    if (self._queue == nullptr || on_done == nullptr) {
+        ESP_UTILS_LOGW("执行器还没 begin() ⇒ HTTP 命令丢弃（cmd=%s）", cmd.cmd.c_str());
+        return false;
     }
 
-    ESP_UTILS_LOGI("命令入队 cmd=%s arg=%s（等 LVGL 任务执行）",
+    Pending pending = {};
+    _fillPending(cmd, pending);
+    pending.via_mqtt = false;      /* 不回写 MQTT 总线 */
+    pending.on_done = on_done;
+    pending.ack_ctx = ack_ctx;
+
+    if (xQueueSend(self._queue, &pending, 0) != pdTRUE) {
+        ESP_UTILS_LOGW("命令队列满（%u），拒绝 HTTP 命令 cmd=%s",
+                       static_cast<unsigned>(QUEUE_LEN), pending.cmd);
+        return false;
+    }
+
+    ESP_UTILS_LOGI("HTTP 命令入队 cmd=%s arg=%s（等 LVGL 任务执行）",
                    pending.cmd, pending.arg[0] != '\0' ? pending.arg : "-");
+    return true;
 }
 
 /* ==========================================================================
@@ -343,11 +378,21 @@ int HubCommands::_findAppId(const char *name) const
 
 void HubCommands::_ack(const Pending &pending, bool ok, const char *error, int closed)
 {
-    chat::Command cmd;
-    cmd.id = pending.id;
-    cmd.cmd = pending.cmd;
-    /* 没连上时 `publishAck` 返回 false —— 那条路只打一行 warn，不再重试（不排队）。 */
-    HubService::getInstance().publishAck(cmd, ok, error, closed);
+    const bool failed = (error != nullptr) && (error[0] != '\0');
+    const bool good = ok && !failed;
+
+    if (pending.via_mqtt) {
+        chat::Command cmd;
+        cmd.id = pending.id;
+        cmd.cmd = pending.cmd;
+        /* 没连上时 `publishAck` 返回 false —— 那条路只打一行 warn，不再重试（不排队）。 */
+        HubService::getInstance().publishAck(cmd, ok, error, closed);
+    }
+
+    /* HTTP 直连的命令只回调发起方；MQTT 命令 on_done 为空 ⇒ 这一段什么都不做。 */
+    if (pending.on_done != nullptr) {
+        pending.on_done(pending.ack_ctx, good, failed ? error : nullptr, closed);
+    }
 }
 
 } // namespace esp_brookesia::services

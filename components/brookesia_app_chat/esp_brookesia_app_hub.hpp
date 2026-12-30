@@ -147,6 +147,7 @@ private:
     lv_obj_t   *_cfg_port = nullptr;
     lv_obj_t   *_cfg_user = nullptr;
     lv_obj_t   *_cfg_pass = nullptr;
+    lv_obj_t   *_cfg_http_token = nullptr;
     lv_obj_t   *_cfg_tls = nullptr;
     lv_obj_t   *_cfg_msg = nullptr;
 
