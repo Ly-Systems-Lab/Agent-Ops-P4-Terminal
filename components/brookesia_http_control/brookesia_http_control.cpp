@@ -35,6 +35,12 @@ constexpr size_t TOKEN_MAX = 63;          /* 与 hub_config 的 broker 字段同
 constexpr size_t BODY_MAX = 512;          /* 命令 JSON 的硬上限（超过 413） */
 constexpr int CMD_TIMEOUT_MS = 5000;      /* 等 LVGL 任务回执的最长时长 */
 
+/* esp_http_server 每个实例都要独占一个控制端口（UDP 127.0.0.1，默认 32768）。
+ * Web Console app 的 HTTP 服务用默认值；本服务开机就已启动，不能占用 32768
+ * （否则打开 Web Console 时 httpd_start 报 "error in creating ctrl socket"）。
+ * 这里固定用 32769。 */
+constexpr uint16_t HTTP_CTRL_PORT = 32769;
+
 /* 幂等缓存：带 id 的请求 60 s 内重复到达 ⇒ 回上次结果，不重复执行。
  * 4 个槽 × 256 B = 1 KB 静态；只有 httpd 单任务访问，所以没有锁。 */
 constexpr int DEDUP_SLOTS = 4;
@@ -360,6 +366,7 @@ bool HttpControlService::start()
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = HTTP_PORT;
+    cfg.ctrl_port = HTTP_CTRL_PORT;   /* 别和 Web Console 的默认 32768 相撞 */
     /* 只服务一条 JSON 命令，不需要 Web Console 那份 12 KB 栈。
      * 这一档（6144 / 4 路由 / 4 连接）实测约占 8 KB 内部 RAM，停止后完整归还。 */
     cfg.stack_size = 6144;
